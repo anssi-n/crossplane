@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+
+kubectl delete configmap devvm-azure-go-templates -n crossplane-system
+kubectl delete configmap devvm-aws-go-templates -n crossplane-system
+kubectl delete configmap k8s-aws-go-templates -n crossplane-system
+kubectl create configmap k8s-aws-go-templates -n crossplane-system \
+--from-file=kubernetescluster/aws/templates/k8s-00-common.tmpl \
+--from-file=kubernetescluster/aws/templates/k8s-01-render-network.tmpl \
+--from-file=kubernetescluster/aws/templates/k8s-02-render-roles.tmpl \
+--from-file=kubernetescluster/aws/templates/k8s-03-render-eks.tmpl \
+--from-file=kubernetescluster/aws/templates/k8s-04-render-nodegroups.tmpl
+kubectl create configmap devvm-aws-go-templates -n crossplane-system \
+--from-file=devvm/aws/templates/devvm-00-common.tmpl \
+--from-file=devvm/aws/templates/devvm-01-render-network.tmpl \
+--from-file=devvm/aws/templates/devvm-02-render-security-group.tmpl \
+--from-file=devvm/aws/templates/devvm-03-render-ec2.tmpl \
+--from-file=devvm/aws/templates/devvm-04-render-output.tmpl
+kubectl create configmap devvm-azure-go-templates -n crossplane-system \
+--from-file=devvm/azure/templates/devvm-00-common.tmpl \
+--from-file=devvm/azure/templates/devvm-01-render-shared.tmpl \
+--from-file=devvm/azure/templates/devvm-02-render-vm.tmpl \
+--from-file=devvm/azure/templates/devvm-03-render-output.tmpl
+TARGET_DEPLOY=$(kubectl get deploy -n crossplane-system -o name | grep upbound-function-go-templating)
+kubectl scale $TARGET_DEPLOY -n crossplane-system --replicas=0
+sleep 2
+kubectl scale $TARGET_DEPLOY -n crossplane-system --replicas=1

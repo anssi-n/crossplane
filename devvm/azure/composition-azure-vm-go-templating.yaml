@@ -1,0 +1,359 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: azure-dev-vm-composition-go-templating
+  labels:
+    provider: azure
+    vm: linux
+spec:
+  compositeTypeRef:
+    apiVersion: anyman.homelab/v1alpha1
+    kind: DevVM
+  mode: Pipeline
+  pipeline:
+    - step: environment-configs
+      functionRef:
+        name: crossplane-contrib-function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Reference
+              ref:
+                name: dev-vm-config-azure
+
+    - step: render-shared
+      functionRef:
+        name: upbound-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            # Because the context key contains dots (apiextensions.crossplane.io/environment), you cannot use standard dot-notation 
+            # (like .context.apiextensions...). You must use the built-in index function to safely query the map keys as strings.
+            {{- $env := index .context "apiextensions.crossplane.io/environment" -}}
+            {{- $userAnnotations := dig "metadata" "annotations" dict .observed.composite.resource }}
+            {{- $userLabels := dig "metadata" "labels" dict .observed.composite.resource }}
+            ---
+            apiVersion: azure.m.upbound.io/v1beta1
+            kind: ResourceGroup
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation "azure-resource-group" }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                location: {{ $env.region }}
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+            ---
+            apiVersion: network.azure.m.upbound.io/v1beta1
+            kind: VirtualNetwork
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation "azure-vnet" }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                addressSpace:
+                  - {{ $env.vnetCidr }}
+                location: {{ $env.region }}
+                resourceGroupNameSelector:
+                  matchControllerRef: true
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+            ---
+            apiVersion: network.azure.m.upbound.io/v1beta1
+            kind: Subnet
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation "azure-subnet" }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                addressPrefixes:
+                  - {{ $env.subnetCidr }}
+                resourceGroupNameSelector:
+                  matchControllerRef: true
+                virtualNetworkNameSelector:
+                  matchControllerRef: true
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+            ---
+            apiVersion: network.azure.m.upbound.io/v1beta1
+            kind: SecurityGroup
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation "azure-security-group" }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                location: {{ $env.region }}
+                resourceGroupNameSelector:
+                  matchControllerRef: true
+                securityRule:
+                  {{- range $rule := $env.securityRules }}
+                  - name: {{ $rule.name | quote }}
+                    priority: {{ $rule.priority }}
+                    direction: {{ $rule.direction | quote }}
+                    access: {{ $rule.access | quote }}
+                    protocol: {{ $rule.protocol | quote }}
+                    sourceAddressPrefix: {{ $rule.sourceAddressPrefix | quote }}
+                    sourcePortRange: {{ $rule.sourcePortRange | quote }}
+                    destinationAddressPrefix: {{ $rule.destinationAddressPrefix | quote }}
+                    destinationPortRange: {{ $rule.destinationPortRange | quote }}
+                  {{- end }}
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+            ---
+            apiVersion: network.azure.m.upbound.io/v1beta1
+            kind: SubnetNetworkSecurityGroupAssociation
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation "azure-subnet-security-group-association" }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                networkSecurityGroupIdSelector:
+                  matchControllerRef: true
+                subnetIdSelector:
+                  matchControllerRef: true
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+
+    - step: render-vm
+      functionRef:
+        name: upbound-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $env := index .context "apiextensions.crossplane.io/environment" -}}
+            {{- $userAnnotations := dig "metadata" "annotations" dict .observed.composite.resource }}
+            {{- $userLabels := dig "metadata" "labels" dict .observed.composite.resource }}
+
+            {{- range $vm := .observed.composite.resource.spec.vms }}
+            ---
+            apiVersion: network.azure.m.upbound.io/v1beta1
+            kind: PublicIP
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation (printf "azure-public-ip-%s" $vm.name) }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                vm-name: {{ $vm.name | quote }}
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                allocationMethod: Static
+                location: {{ $env.region }}
+                resourceGroupNameSelector:
+                  matchControllerRef: true
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+            ---
+            apiVersion: network.azure.m.upbound.io/v1beta1
+            kind: NetworkInterface
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation (printf "azure-network-interface-%s" $vm.name) }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                vm-name: {{ $vm.name | quote }}
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                ipConfiguration:
+                  - name: crossplane-test-ip-config
+                    privateIpAddressAllocation: Dynamic
+                    subnetIdSelector:
+                      matchControllerRef: true
+                    publicIpAddressIdSelector:
+                      matchControllerRef: true
+                      matchLabels:
+                        vm-name: {{ $vm.name | quote }}
+                location: {{ $env.region }}
+                resourceGroupNameSelector:
+                  matchControllerRef: true
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+            ---
+            {{- $storageSize := $vm.storageGB }}
+            {{- $userInput := $vm.vmSize }}
+            {{- $sizeMap := dict "small" "Standard_B2s" "large" "Standard_D4s_v5" }}
+            {{- $actualVMSize := index $sizeMap $userInput | default "Standard_B2s" }}
+            apiVersion: compute.azure.m.upbound.io/v1beta1
+            kind: LinuxVirtualMachine
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation (printf "azure-vm-%s" $vm.name) }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              forProvider:
+                location: {{ $env.region }}
+                adminSshKey:
+                  - publicKey: {{ $env.adminPublicKey }}
+                    username: {{ $env.username }}
+                adminUsername: {{ $env.adminUsername }}
+                networkInterfaceIdsSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    vm-name: {{ $vm.name | quote }}
+                osDisk:
+                  caching: ReadWrite
+                  storageAccountType: Standard_LRS
+                  diskSizeGb: {{ $storageSize }}
+                resourceGroupNameSelector:
+                  matchControllerRef: true
+                size: {{ $actualVMSize }}
+                sourceImageReference:
+                  offer: {{ $env.vmImage.offer }}
+                  publisher: {{ $env.vmImage.publisher }}
+                  sku: {{ $env.vmImage.sku }}
+                  version: {{ $env.vmImage.version }}
+              providerConfigRef:
+                kind: {{ $env.providerKind }}
+                name: {{ $env.providerName }}
+            {{- end }}
+
+    - step: render-output
+      functionRef:
+        name: upbound-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $env := index .context "apiextensions.crossplane.io/environment" -}}
+            {{- $userAnnotations := dig "metadata" "annotations" dict .observed.composite.resource }}
+            {{- $userLabels := dig "metadata" "labels" dict .observed.composite.resource }}
+
+            {{- $xr := .observed.composite.resource }}
+            {{- $resourceApiVersion := $xr.apiVersion }}
+            {{- $resourceKind := $xr.kind }}
+
+            {{- $vmIps := list }}
+            {{- $resources := dig "observed" "resources" dict . }}
+
+            {{- range $vm := $xr.spec.vms }}
+              {{- $pipName := printf "azure-public-ip-%s" $vm.name }}
+              {{- $composed := index $resources $pipName }}
+              {{- $ip := "" }}
+
+              {{- if $composed }}
+                {{- $ip = dig "resource" "status" "atProvider" "ipAddress" "" $composed }}
+              {{- end }}
+
+              {{- if $ip }}
+                {{- $vmIps = append $vmIps (dict "name" $vm.name "ip" $ip) }}
+              {{- end }}
+            {{- end }}
+
+
+            {{- if eq (len $vmIps) (len $xr.spec.vms) }}
+            ---
+            apiVersion: {{ $resourceApiVersion }}
+            kind: {{ $resourceKind }}
+            status:
+              publicIP:
+              {{- range $vm_ip := $vmIps }}
+                - name: {{ $vm_ip.name }}
+                  publicIP: {{ $vm_ip.ip }}
+              {{- end }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation "azure-public-ip-secret" }}
+                {{- range $k, $v := $userAnnotations }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+              labels:
+                {{- range $k, $v := $userLabels }}
+                {{ $k }}: {{ $v | quote }}
+                {{- end }}
+            spec:
+              providerConfigRef:
+                kind: {{ $env.kubernetesProviderKind }}
+                name: {{ $env.kubernetesProviderName }}
+              forProvider:
+                manifest:
+                  apiVersion: v1
+                  kind: Secret
+                  metadata:
+                    name: {{ $xr.metadata.name }}-public-ip
+                    namespace: {{ dig "metadata" "namespace" "default" $xr }}
+                    annotations:
+                      {{- range $k, $v := $userAnnotations }}
+                      {{ $k }}: {{ $v | quote }}
+                      {{- end }}
+                    labels:
+                      {{- range $k, $v := $userLabels }}
+                      {{ $k }}: {{ $v | quote }}
+                      {{- end }}
+                  type: Opaque
+                  stringData:
+                    publicIP: {{ $vmIps | toJson | quote }}
+            {{- end }}
+
+    - step: automatically-detect-ready-composed-resources
+      functionRef:
+        name: upbound-function-auto-ready

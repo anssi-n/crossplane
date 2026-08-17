@@ -1,0 +1,23 @@
+apiVersion: anyman.homelab/v1alpha1
+kind: DevVM
+metadata:
+  name: my-homelab-azure-vm
+  namespace: default
+  annotations:
+    priority: "high"
+  labels:
+    team: "team-a"
+    costCenter: "12345"
+spec:
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        provider: azure
+        vm: linux
+  vms:
+  - name: vm-1
+    vmSize: small
+    storageGB: 30
+  - name: vm-2
+    vmSize: small
+    storageGB: 40

@@ -1,0 +1,189 @@
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Cluster
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-cluster" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    version: {{ $env.kubernetesVersion | quote }}
+    accessConfig:
+      authenticationMode: API_AND_CONFIG_MAP
+    {{- if eq true .observed.composite.resource.spec.ciliumCni }}
+    bootstrapSelfManagedAddons: false
+    {{- else }}    
+    bootstrapSelfManagedAddons: true
+    {{- end }}
+    region: {{ $env.region }}
+    roleArnSelector:
+      matchControllerRef: true
+      matchLabels:
+        role: aws-eks
+    vpcConfig:
+      endpointPrivateAccess: true
+      endpointPublicAccess: true
+      subnetIdSelector:
+        matchControllerRef: true
+        matchLabels:
+          subnet-type: private
+    tags:
+      Name: {{ $id }}-EKS
+      ManagedBy: Crossplane
+  writeConnectionSecretToRef:
+    name: {{ $id }}-eks-cluster-connection
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- if eq true .observed.composite.resource.spec.ciliumCni }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Addon
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-addon-coredns" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addonName: coredns
+    clusterNameSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}
+{{- range $addon := $env.additionalAddons }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Addon
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-eks-addon-%s" $addon.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addonName: {{ $addon.name }}
+    clusterNameSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: AccessEntry
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-accessentry-main-admin-principal" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    clusterNameSelector:
+      matchControllerRef: true
+    principalArn: {{ .observed.composite.resource.spec.adminPrincipalArn | quote }}
+    region: {{ $env.region }}
+    type: STANDARD
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: AccessPolicyAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-accesspolicy-association-main-admin-principal" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    clusterNameSelector:
+      matchControllerRef: true
+    principalArn: {{ .observed.composite.resource.spec.adminPrincipalArn | quote }}
+    policyArn: arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy
+    accessScope:
+      type: cluster
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{ range $index, $arn := .observed.composite.resource.spec.extraAdminPrincipalArns }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: AccessEntry
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-eks-accesspolicy-association-extra-admin-principal-%s" $index) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    clusterNameSelector:
+      matchControllerRef: true
+    principalArn: {{ $arn | quote }}
+    region: {{ $env.region }}
+    type: STANDARD
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: AccessPolicyAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-eks-accessentry-extra-admin-principal-%s" $index) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    clusterNameSelector:
+      matchControllerRef: true
+    principalArn: {{ $arn | quote }}
+    policyArn: arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy
+    accessScope:
+      type: cluster
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{ end }}

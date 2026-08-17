@@ -1,0 +1,48 @@
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: dev-vm-config-azure
+data:
+  region: "swedencentral"
+  vnetCidr: "10.0.0.0/16"
+  subnetCidr: "10.0.1.0/24"
+  providerKind: "ClusterProviderConfig"
+  providerName: "azure-provider-config"
+  kubernetesProviderKind: "ClusterProviderConfig"
+  kubernetesProviderName: "homelab-k8s-provider-config"
+  vmImage:
+    offer: "ubuntu-24_04-lts"
+    publisher: "Canonical"
+    sku: "server"
+    version: "latest"
+  username: "adminuser"
+  adminUsername: "adminuser"
+  adminPublicKey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDmm0Cby4P4mJjvMoClqoCHilMLTVrgp+1Er2jOoJHuWa9r2/pc1tPaA/Wx/n0PHBojIONPJoJu6D+uFKRH0iIsQjcPflKSURXxHu8l32kfALtroLmzOG8Fm4D1A7tHPrvL0Jq85aluKoBZ0hMZ78SD/3PUSW9eutSHNzwCw4L+EJiTLR7Pjc7tLItkB8H5awaJN2HkYHcDZ/tvYhoSaYpBNLp6Z/1sPPhPs3llSbsUkd7OYbRnQ4E3sJ3Tptv7CcB4lmEmg8A17nooVqR6fX9kO9lCm/TjVv0Lp3nLlsVJ+5MpflmMtl07Bg591soiJKkiX9hEBnRaTWM/POGLmUJ7+F3+ZII8Tl8GbTJZk/6cL02E4hCVYjARhHnFi99uFGHw3OI3tx6ClQgUiP2Lqxit6cmoMZHTKVZlG8oZLjbfBlTRIR2IRoxefYIaIEbCA0k33mU662HGYAN/VAQHjeMs7EWn6/S7FTx/gTZHRLi1uOFT8qncq8FcApHUCmNndzYaESF0gd75PAB8yDb4ZC1W2DwlYno+t1Y6nzOMcwVMwoEp03PgjL8OHOY/WoL5eNgR6R01DHglocpqGFFZ8X83V44olmRxoEAwoWLj91+O6falXnVyN4iaHEkaNyFUsVKF/MAG43QsRhWT0pEHeT2XE438pvqLGebgjIOmtoyj/Q=="
+  securityRules:
+    - name: "Allow-SSH-Inbound"
+      priority: 1000
+      direction: "Inbound"
+      access: "Allow"
+      protocol: "tcp"
+      sourceAddressPrefix: "*"
+      sourcePortRange: "*"
+      destinationAddressPrefix: "*"
+      destinationPortRange: "22"
+    - name: "Allow-HTTP-Inbound"
+      priority: 1001
+      direction: "Inbound"
+      access: "Allow"
+      protocol: "tcp"
+      sourceAddressPrefix: "*"
+      sourcePortRange: "*"
+      destinationAddressPrefix: "*"
+      destinationPortRange: "80"
+    - name: "Allow-HTTPS-Inbound"
+      priority: 1002
+      direction: "Inbound"
+      access: "Allow"
+      protocol: "tcp"
+      sourceAddressPrefix: "*"
+      sourcePortRange: "*"
+      destinationAddressPrefix: "*"
+      destinationPortRange: "443"

@@ -1,0 +1,24 @@
+apiVersion: anyman.homelab/v1alpha1
+kind: DevVM
+metadata:
+  name: my-homelab-aws-vm
+  namespace: default
+  annotations:
+    priority: "high"
+  labels:
+    team: "team-a"
+    costCenter: "12345"
+spec:
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        provider: aws
+        vm: linux
+  vms:
+    - name: vm-1
+      vmSize: small
+      storageGB: 30
+    - name: vm-2
+      vmSize: large
+      storageGB: 40
+

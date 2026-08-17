@@ -1,0 +1,63 @@
+{{- $xr := .observed.composite.resource }}
+{{- $resourceApiVersion := $xr.apiVersion }}
+{{- $resourceKind := $xr.kind }}
+
+{{- $vmIps := list }}
+{{- range $name, $res := .observed.resources }}
+{{- if and $res.resource (eq $res.resource.kind "EIP") }}
+{{- $tags := $res.resource.status.atProvider.tags | default dict }}
+{{- $eipName := index $tags "Name" | default "" }}
+{{- if hasPrefix "DevVM-EIP-" $eipName }}
+{{- $vmName := trimPrefix "DevVM-EIP-" $eipName }}
+{{- $publicIp := $res.resource.status.atProvider.publicIp | default "pending" }}
+{{- $vmIps = append $vmIps (dict "name" $vmName "ip" $publicIp) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- if eq (len $vmIps) (len $xr.spec.vms) }}
+---
+apiVersion: {{ $resourceApiVersion }}
+kind: {{ $resourceKind }}
+status:
+  publicIP:
+  {{- range $vm_ip := $vmIps }}
+    - name: {{ $vm_ip.name }}
+      publicIP: {{ $vm_ip.ip }}
+  {{- end }}
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-public-ip-secret" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  providerConfigRef:
+    kind: {{ $env.kubernetesProviderKind }}
+    name: {{ $env.kubernetesProviderName }}
+  forProvider:
+    manifest:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: {{ $xr.metadata.name }}-public-ip
+        namespace: {{ dig "metadata" "namespace" "default" $xr }}
+        annotations:
+          {{- range $k, $v := $userAnnotations }}
+          {{ $k }}: {{ $v | quote }}
+          {{- end }}
+        labels:
+          {{- range $k, $v := $userLabels }}
+          {{ $k }}: {{ $v | quote }}
+          {{- end }}
+      type: Opaque
+      stringData:
+        publicIP: {{ $vmIps | toJson | quote }}
+{{- end }}

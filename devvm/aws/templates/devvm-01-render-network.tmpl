@@ -1,0 +1,193 @@
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: VPC
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-vpc" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    cidrBlock: {{ $env.vpcCidr }}
+    region: {{ $env.region }}
+    tags:
+      Name: DevVM-VPC
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: InternetGateway
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-igw" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    vpcIdSelector:
+      matchControllerRef: true
+    tags:
+      Name: DevVM-IGW
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- $firstPublicSubnet := "" }}
+{{- range $subnet := $env.subnets }}
+{{- if and (eq $firstPublicSubnet "") (eq $subnet.type "public") }}
+{{- $firstPublicSubnet = (printf "aws-subnet-%s" $subnet.name) }}
+{{- end }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-subnet-%s" $subnet.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- if eq $subnet.type "private" }}
+    private-subnet-name: aws-subnet-{{ $subnet.name }}
+    {{- end }}
+    {{- if eq $subnet.type "public" }}
+    public-subnet-name: aws-subnet-{{ $subnet.name }}
+    {{- end }}
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    availabilityZone: {{ $subnet.availabilityZone }}
+    cidrBlock: {{ $subnet.cidrBlock }}
+    region: {{ $env.region }}
+    vpcIdSelector:
+      matchControllerRef: true
+    tags:
+      Name: DevVM-{{ $subnet.name }}-SUBNET
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTable
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-routetable-public" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    route-table-type: public
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    tags:
+      Name: DevVM-RT-public
+      ManagedBy: Crossplane
+    vpcIdSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Route
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-route-public-ipv4" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    route-type: public
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    destinationCidrBlock: 0.0.0.0/0
+    gatewayIdSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+    routeTableIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        route-table-type: public
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Route
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-route-public-ipv6" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    route-type: public
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    destinationIpv6CidrBlock: "::/0"
+    gatewayIdSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+    routeTableIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        route-table-type: public
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- range $subnet := $env.subnets }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTableAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-rt-associationt-%s" $subnet.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    routeTableIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        route-table-type: public
+    subnetIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        public-subnet-name: aws-subnet-{{ $subnet.name }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}

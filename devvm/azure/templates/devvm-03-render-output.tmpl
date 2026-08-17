@@ -1,0 +1,68 @@
+{{- $xr := .observed.composite.resource }}
+{{- $resourceApiVersion := $xr.apiVersion }}
+{{- $resourceKind := $xr.kind }}
+
+{{- $vmIps := list }}
+{{- $resources := dig "observed" "resources" dict . }}
+
+{{- range $vm := $xr.spec.vms }}
+  {{- $pipName := printf "azure-public-ip-%s" $vm.name }}
+  {{- $composed := index $resources $pipName }}
+  {{- $ip := "" }}
+
+  {{- if $composed }}
+    {{- $ip = dig "resource" "status" "atProvider" "ipAddress" "" $composed }}
+  {{- end }}
+
+  {{- if $ip }}
+    {{- $vmIps = append $vmIps (dict "name" $vm.name "ip" $ip) }}
+  {{- end }}
+{{- end }}
+
+
+{{- if eq (len $vmIps) (len $xr.spec.vms) }}
+---
+apiVersion: {{ $resourceApiVersion }}
+kind: {{ $resourceKind }}
+status:
+  publicIP:
+  {{- range $vm_ip := $vmIps }}
+    - name: {{ $vm_ip.name }}
+      publicIP: {{ $vm_ip.ip }}
+  {{- end }}
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-public-ip-secret" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  providerConfigRef:
+    kind: {{ $env.kubernetesProviderKind }}
+    name: {{ $env.kubernetesProviderName }}
+  forProvider:
+    manifest:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: {{ $xr.metadata.name }}-public-ip
+        namespace: {{ dig "metadata" "namespace" "default" $xr }}
+        annotations:
+          {{- range $k, $v := $userAnnotations }}
+          {{ $k }}: {{ $v | quote }}
+          {{- end }}
+        labels:
+          {{- range $k, $v := $userLabels }}
+          {{ $k }}: {{ $v | quote }}
+          {{- end }}
+      type: Opaque
+      stringData:
+        publicIP: {{ $vmIps | toJson | quote }}
+{{- end }}

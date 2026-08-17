@@ -1,0 +1,19 @@
+apiVersion: anyman.homelab/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: my-homelab-aws-k8s
+  namespace: default
+  annotations:
+    priority: "high"
+  labels:
+    team: "team-a"
+    costCenter: "12345"
+spec:
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        provider: aws
+  id: "dev-team-a"
+  adminPrincipalArn: "arn:aws:iam::730335419078:user/terraform-user"
+  extraAdminPrincipalArns: ["arn:aws:iam::730335419078:user/crossplane-user"]
+  ciliumCni: false

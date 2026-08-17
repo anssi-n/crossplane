@@ -1,0 +1,36 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: kubernetesclusters.anyman.homelab
+spec:
+  group: anyman.homelab
+  names:
+    kind: KubernetesCluster
+    plural: kubernetesclusters
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                id:
+                  type: string
+                adminPrincipalArn:
+                  type: string
+                extraAdminPrincipalArns:
+                  type: array
+                  items:
+                    type: string
+                  default: []
+                ciliumCni:
+                  type: boolean
+                  default: false
+              required:
+                - id
+                - adminPrincipalArn

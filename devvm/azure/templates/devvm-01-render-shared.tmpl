@@ -1,0 +1,121 @@
+---
+apiVersion: azure.m.upbound.io/v1beta1
+kind: ResourceGroup
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-resource-group" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    location: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: VirtualNetwork
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-vnet" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addressSpace:
+      - {{ $env.vnetCidr }}
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-subnet" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addressPrefixes:
+      - {{ $env.subnetCidr }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+    virtualNetworkNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: SecurityGroup
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-security-group" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+    securityRule:
+      {{- range $rule := $env.securityRules }}
+      - name: {{ $rule.name | quote }}
+        priority: {{ $rule.priority }}
+        direction: {{ $rule.direction | quote }}
+        access: {{ $rule.access | quote }}
+        protocol: {{ $rule.protocol | quote }}
+        sourceAddressPrefix: {{ $rule.sourceAddressPrefix | quote }}
+        sourcePortRange: {{ $rule.sourcePortRange | quote }}
+        destinationAddressPrefix: {{ $rule.destinationAddressPrefix | quote }}
+        destinationPortRange: {{ $rule.destinationPortRange | quote }}
+      {{- end }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: SubnetNetworkSecurityGroupAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-subnet-security-group-association" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    networkSecurityGroupIdSelector:
+      matchControllerRef: true
+    subnetIdSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}

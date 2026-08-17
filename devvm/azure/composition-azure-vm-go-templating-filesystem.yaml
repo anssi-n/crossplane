@@ -1,0 +1,38 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: azure-dev-vm-composition-go-templating-filesystem
+  labels:
+    provider: azure
+    vm: linux
+spec:
+  compositeTypeRef:
+    apiVersion: anyman.homelab/v1alpha1
+    kind: DevVM
+  mode: Pipeline
+  pipeline:
+    - step: environment-configs
+      functionRef:
+        name: crossplane-contrib-function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Reference
+              ref:
+                name: dev-vm-config-azure
+
+    - step: render
+      functionRef:
+        name: upbound-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: FileSystem
+        fileSystem:
+          dirPath: /templates/azure/devvm
+
+    - step: automatically-detect-ready-composed-resources
+      functionRef:
+        name: upbound-function-auto-ready

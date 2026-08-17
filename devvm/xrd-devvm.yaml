@@ -1,0 +1,53 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: devvms.anyman.homelab
+spec:
+  group: anyman.homelab
+  names:
+    kind: DevVM
+    plural: devvms
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                vms:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      vmSize:
+                        type: string
+                        enum:
+                          - small
+                          - large
+                      storageGB:
+                        type: integer
+                    required:
+                      - name
+                      - vmSize
+                      - storageGB
+              required:
+                - vms
+            status:
+              type: object
+              properties:
+                publicIP:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      publicIP:
+                        type: string

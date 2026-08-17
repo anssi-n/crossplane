@@ -1,0 +1,121 @@
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: SecurityGroup
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-sg" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    vpcIdSelector:
+      matchControllerRef: true
+    tags:
+      Name: DevVM-SG
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- range $rule := $env.ingressSecurityRules }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: SecurityGroupIngressRule
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-sgingress-%s" $rule.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    cidrIpv4: {{ $rule.cidrIpv4 }}
+    fromPort: {{ $rule.port }}
+    toPort: {{ $rule.port }}
+    ipProtocol: {{ $rule.protocol }}
+    region: {{ $env.region }}
+    securityGroupIdSelector:
+      matchControllerRef: true
+    tags:
+      Name: {{ $rule.name }}
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: SecurityGroupEgressRule
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-sgegress-ipv4" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    securityGroupIdSelector:
+      matchControllerRef: true
+    ipProtocol: "-1"
+    cidrIpv4: "0.0.0.0/0"
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: SecurityGroupEgressRule
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-sgegress-ipv6" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    securityGroupIdSelector:
+      matchControllerRef: true
+    ipProtocol: "-1"
+    cidrIpv6: "::/0"
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: KeyPair
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-devvm-keypair" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  name: aws-devvm-keypair
+spec:
+  forProvider:
+    publicKey: {{ $env.publicKey }} 
+    region: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}

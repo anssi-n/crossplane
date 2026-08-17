@@ -1,0 +1,384 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+    name: azure-dev-vm-composition-python
+    labels:
+        provider: azure
+        vm: linux
+spec:
+    compositeTypeRef:
+        apiVersion: anyman.homelab/v1alpha1
+        kind: DevVM
+    mode: Pipeline
+    pipeline:
+        - step: environment-configs
+          functionRef:
+              name: crossplane-contrib-function-environment-configs
+          input:
+              apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+              kind: Input
+              spec:
+                  environmentConfigs:
+                      - type: Reference
+                        ref:
+                            name: dev-vm-config-azure
+
+        - step: render-shared
+          functionRef:
+              name: crossplane-contrib-function-python
+          input:
+              apiVersion: python.fn.crossplane.io/v1beta1
+              kind: Script
+              script: |
+                  from crossplane.function.proto.v1 import run_function_pb2 as fnv1
+                  from google.protobuf.json_format import MessageToDict
+
+                  def compose(req: fnv1.RunFunctionRequest, rsp: fnv1.RunFunctionResponse):
+
+                      observed_xr = MessageToDict(req.observed.composite.resource)
+                      user_annotations = observed_xr.get("metadata",{}).get("annotations",{})
+                      user_labels = observed_xr.get("metadata",{}).get("labels",{})
+
+                      context_dict = MessageToDict(req.context)
+                      env_data = context_dict.get("apiextensions.crossplane.io/environment", {})
+                      region = env_data.get("region","swedencentral")
+                      provider_kind = env_data.get("providerKind", "ClusterProviderConfig")
+                      provider_name = env_data.get("providerName", "default")
+                      vnet_cidr = env_data.get("vnetCidr", "10.0.0.0/16")
+                      subet_cidr = env_data.get("subnetCidr", "10.0.1.0/24")
+                      security_rules = env_data.get("securityRules",[])
+
+                      # Resource Group
+                      rsp.desired.resources["azure-resource-group"].resource.update({
+                          "apiVersion": "azure.m.upbound.io/v1beta1",
+                          "kind": "ResourceGroup",
+                          "metadata": {
+                            "annotations": user_annotations,
+                            "labels": user_labels
+                          },
+                          "spec": {
+                              "forProvider": {
+                                  "location": region
+                              },
+                              "providerConfigRef": {
+                                  "kind": provider_kind,
+                                  "name": provider_name
+                              }
+                          }
+                      })
+
+                      # Virtual Network
+                      rsp.desired.resources["azure-vnet"].resource.update({
+                          "apiVersion": "network.azure.m.upbound.io/v1beta1",
+                          "kind": "VirtualNetwork",
+                          "metadata": {
+                            "annotations": user_annotations,
+                            "labels": user_labels
+                          },
+                          "spec": {
+                              "forProvider": {
+                                  "addressSpace": [vnet_cidr],
+                                  "location": region,
+                                  "resourceGroupNameSelector": {
+                                      "matchControllerRef": True
+                                  }
+                              },
+                              "providerConfigRef": {
+                                  "kind": provider_kind,
+                                  "name": provider_name
+                              }
+                          }
+                      })
+
+                      # Subnet
+                      rsp.desired.resources["azure-subnet"].resource.update({
+                          "apiVersion": "network.azure.m.upbound.io/v1beta1",
+                          "kind": "Subnet",
+                          "metadata": {
+                            "annotations": user_annotations,
+                            "labels": user_labels
+                          },
+                          "spec": {
+                              "forProvider": {
+                                  "addressPrefixes": [subet_cidr],
+                                  "resourceGroupNameSelector": {
+                                      "matchControllerRef": True
+                                  },
+                                  "virtualNetworkNameSelector": {
+                                      "matchControllerRef": True
+                                  }
+                              },
+                              "providerConfigRef": {
+                                  "kind": provider_kind,
+                                  "name": provider_name
+                              }
+                          }
+                      })
+
+                      if len(security_rules) > 0:
+
+                          # Security Group
+                          rsp.desired.resources["azure-sg"].resource.update({
+                              "apiVersion": "network.azure.m.upbound.io/v1beta1",
+                              "kind": "SecurityGroup",
+                              "metadata": {
+                                "annotations": user_annotations,
+                                "labels": user_labels
+                              },
+                              "spec": {
+                                  "forProvider": {
+                                      "location": region,
+                                      "resourceGroupNameSelector": {
+                                          "matchControllerRef": True
+                                      },
+                                      "securityRule": security_rules
+                                  },
+                                  "providerConfigRef": {
+                                      "kind": provider_kind,
+                                      "name": provider_name
+                                  }
+                              }
+                          })
+
+                          # Subnet Security Group assosciation
+                          rsp.desired.resources["azure-sga"].resource.update({
+                              "apiVersion": "network.azure.m.upbound.io/v1beta1",
+                              "kind": "SubnetNetworkSecurityGroupAssociation",
+                              "metadata": {
+                                "annotations": user_annotations,
+                                "labels": user_labels
+                              },
+                              "spec": {
+                                  "forProvider": {
+                                      "networkSecurityGroupIdSelector": {
+                                          "matchControllerRef": True
+                                      },
+                                      "subnetIdSelector": {
+                                          "matchControllerRef": True
+                                      }
+                                  },
+                                  "providerConfigRef": {
+                                      "kind": provider_kind,
+                                      "name": provider_name
+                                  }
+                              }
+                          })
+
+        - step: render-vms
+          functionRef:
+              name: crossplane-contrib-function-python
+          input:
+              apiVersion: python.fn.crossplane.io/v1beta1
+              kind: Script
+              script: |
+                  from crossplane.function.proto.v1 import run_function_pb2 as fnv1
+                  from google.protobuf.json_format import MessageToDict
+
+                  def compose(req: fnv1.RunFunctionRequest, rsp: fnv1.RunFunctionResponse):
+
+                      observed_xr = MessageToDict(req.observed.composite.resource)
+                      vms = observed_xr.get("spec",{}).get("vms", [])
+                      user_annotations = observed_xr.get("metadata",{}).get("annotations",{})
+                      user_labels = observed_xr.get("metadata",{}).get("labels",{})
+
+                      context_dict = MessageToDict(req.context)
+                      env_data = context_dict.get("apiextensions.crossplane.io/environment", {})
+                      region = env_data.get("region","swedencentral")
+                      provider_kind = env_data.get("providerKind", "ClusterProviderConfig")
+                      provider_name = env_data.get("providerName", "default")
+                      vm_image = env_data.get("vmImage",{})
+                      username = env_data.get("username","adminuser")
+                      admin_username = env_data.get("adminUsername","adminuser")
+                      admin_public_key = env_data.get("adminPublicKey","")
+
+                      # Public IPs, Netowrk Interfaces and VMs
+                      for vm in vms:
+
+                          name = vm["name"]
+
+                          # Public IP
+                          rsp.desired.resources[f"azure-public-ip-{name}"].resource.update({
+                              "apiVersion": "network.azure.m.upbound.io/v1beta1",
+                              "kind": "PublicIP",
+                              "metadata": {
+                                "annotations": user_annotations,
+                                "labels": user_labels | { "vm-name": name }
+                              },
+                              "spec": {
+                                  "forProvider": {
+                                      "allocationMethod": "Static",
+                                      "location": region,
+                                      "resourceGroupNameSelector": {
+                                          "matchControllerRef": True
+                                      }
+                                  },
+                                  "providerConfigRef": {
+                                      "kind": provider_kind,
+                                      "name": provider_name
+                                  }
+                              }
+                          })
+
+                          # Network Interface
+                          rsp.desired.resources[f"azure-network-interface-{name}"].resource.update({
+                              "apiVersion": "network.azure.m.upbound.io/v1beta1",
+                              "kind": "NetworkInterface",
+                              "metadata": {
+                                "annotations": user_annotations,
+                                "labels": user_labels | { "vm-name": name }
+                              },
+                              "spec": {
+                                  "forProvider": {
+                                      "location": region,
+                                      "resourceGroupNameSelector": {
+                                          "matchControllerRef": True
+                                      },
+                                      "ipConfiguration": [{
+                                          "name": "azure-vm-ipconfig",
+                                          "privateIpAddressAllocation": "Dynamic",
+                                          "subnetIdSelector": {
+                                              "matchControllerRef": True
+                                          },
+                                          "publicIpAddressIdSelector": {
+                                              "matchControllerRef": True,
+                                              "matchLabels": {
+                                                  "vm-name": name
+                                              }
+                                          }
+                                      }]
+                                  },
+                                  "providerConfigRef": {
+                                      "kind": provider_kind,
+                                      "name": provider_name
+                                  }
+                              }
+                          })
+
+                          # VM
+                          vm_size = vm["vmSize"]
+                          storage_size = vm["storageGB"]
+                          if vm_size == "small":
+                              azure_vm_size = "Standard_B2s"
+                          else:
+                              azure_vm_size = "Standard_D2s_v3"
+
+                          rsp.desired.resources[f"azure-vm-{name}"].resource.update({
+                              "apiVersion": "compute.azure.m.upbound.io/v1beta1",
+                              "kind": "LinuxVirtualMachine",
+                              "metadata": {
+                                "annotations": user_annotations,
+                                "labels": user_labels
+                              },
+                              "spec": {
+                                  "forProvider": {
+                                      "location": region,
+                                      "resourceGroupNameSelector": {
+                                          "matchControllerRef": True
+                                      },
+                                      "networkInterfaceIdsSelector": {
+                                          "matchControllerRef": True,
+                                          "matchLabels": {
+                                              "vm-name": name
+                                          }
+                                      },
+                                      "osDisk": {
+                                          "caching": "ReadWrite",
+                                          "storageAccountType": "Standard_LRS",
+                                          "diskSizeGb": storage_size
+                                      },
+                                      "size": azure_vm_size,
+                                      "adminSshKey": [{
+                                          "publicKey": admin_public_key,
+                                          "username": username
+                                      }],
+                                      "adminUsername": "adminuser",
+                                      "sourceImageReference": vm_image,
+                                  },
+                                  "providerConfigRef": {
+                                      "kind": provider_kind,
+                                      "name": provider_name
+                                  }
+                              }
+                          })
+
+        - step: render-outputs
+          functionRef:
+              name: crossplane-contrib-function-python
+          input:
+              apiVersion: python.fn.crossplane.io/v1beta1
+              kind: Script
+              script: |
+                  from crossplane.function.proto.v1 import run_function_pb2 as fnv1
+                  from google.protobuf.json_format import MessageToDict
+
+                  def compose(req: fnv1.RunFunctionRequest, rsp: fnv1.RunFunctionResponse):
+
+                      observed_xr = MessageToDict(req.observed.composite.resource)
+                      vms = observed_xr.get("spec",{}).get("vms", [])
+                      user_annotations = observed_xr.get("metadata",{}).get("annotations",{})
+                      user_labels = observed_xr.get("metadata",{}).get("labels",{})
+
+                      context_dict = MessageToDict(req.context)
+                      env_data = context_dict.get("apiextensions.crossplane.io/environment", {})
+                      kubernetes_provider_kind = env_data.get("kubernetesProviderKind", "ClusterProviderConfig")
+                      kubernetes_provider_name = env_data.get("kubernetesProviderName", "default")
+
+                      # Status & Secret
+                      ips = []
+                      for vm in vms:
+                          observed = req.observed.resources.get(f"azure-public-ip-{vm['name']}")
+                          if observed is not None and observed.resource:
+                              res = MessageToDict(observed.resource)
+                              ips.append({
+                                  "name": vm["name"],
+                                  "publicIP": res.get("status",{}).get("atProvider",{}).get("ipAddress",None)
+                              })
+
+                      if len(ips) == len(vms):
+
+                          rsp.desired.composite.resource.update({
+                              "status": {
+                                  "publicIP": ips,
+                              }
+                          })
+
+                          import base64
+                          import json
+                          encoded_ips = base64.b64encode(json.dumps(ips).encode()).decode()
+                          xr_name = observed_xr["metadata"]["name"]
+                          xr_namespace = observed_xr["metadata"]["namespace"]
+
+                          rsp.desired.resources["connection-secret"].resource.update({
+                              "apiVersion": "kubernetes.m.crossplane.io/v1alpha1",
+                              "kind": "Object",
+                              "metadata": {
+                                  "annotations": user_annotations,
+                                  "labels": user_labels
+                              },
+                              "spec": {
+                                  "forProvider": {
+                                      "manifest": {
+                                          "apiVersion": "v1",
+                                          "kind": "Secret",
+                                          "metadata": {
+                                              "name": f"{xr_name}-ips",
+                                              "namespace": xr_namespace,
+                                              "annotations": user_annotations,
+                                              "labels": user_labels
+                                          },
+                                          "type": "Opaque",
+                                          "data": {
+                                              "publicIP": encoded_ips
+                                          }
+                                      }
+                                  },
+                                  "providerConfigRef": {
+                                      "kind": kubernetes_provider_kind,
+                                      "name": kubernetes_provider_name
+                                  }
+                              }
+                          })
+
+        - step: automatically-detect-ready-composed-resources
+          functionRef:
+              name: upbound-function-auto-ready

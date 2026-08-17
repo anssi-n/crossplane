@@ -1,0 +1,55 @@
+{{- range $ng := $env.nodeGroups }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: NodeGroup
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-eks-nodegroup-%s" $ng.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    node-group: {{ $ng.name | quote }}
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    clusterNameSelector:
+      matchControllerRef: true
+    nodeRoleArnSelector:
+      matchControllerRef: true
+      matchLabels:
+        role: aws-eks-nodes
+    capacityType: {{ $ng.capacityType }}
+    instanceTypes: {{ $ng.instanceTypes }}
+    region: {{ $env.region }}
+    scalingConfig: 
+      desiredSize: {{ $ng.scalingConfig.desiredSize }}
+      minSize: {{ $ng.scalingConfig.minSize }}
+      maxSize: {{ $ng.scalingConfig.maxSize }}
+    subnetIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        subnet-type: private
+    {{- if index $ng "labels" }}
+    labels:
+      {{- range $k, $v := $ng.labels }}
+      {{ $k }}: {{ $v | quote }}
+      {{- end }}
+    {{- end }}
+    {{- if index $ng "taint" }}
+    taint: 
+      {{- range $taint := $ng.taint }}
+      - key: {{ $taint.key | quote }}
+        value: {{ $taint.value | quote }}
+        effect: {{ $taint.effect }}
+      {{- end }}
+    {{- end }}
+    tags:
+      Name: {{ $id }}-NodeGroup-{{ $ng.name }}
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}

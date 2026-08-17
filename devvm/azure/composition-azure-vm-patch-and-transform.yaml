@@ -1,0 +1,344 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: azure-dev-vm-composition-patch-and-transform
+  labels:
+    provider: azure
+    vm: linux
+spec:
+  compositeTypeRef:
+    apiVersion: anyman.homelab/v1alpha1
+    kind: DevVM
+  mode: Pipeline
+  pipeline:
+
+  - step: environment-configs
+    functionRef:
+      name: crossplane-contrib-function-environment-configs
+    input:
+      apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+      kind: Input
+      spec:
+        environmentConfigs:
+        - type: Reference
+          ref:
+            name: dev-vm-config-azure
+
+  - step: patch-and-transform
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+
+      patchSets:
+      - name: copy-user-metadata-and-labels
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.labels
+          toFieldPath: metadata.labels
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.annotations
+          toFieldPath: metadata.annotations
+      - name: copy-azure-providerconfig-details
+        patches:
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: providerKind
+          toFieldPath: spec.providerConfigRef.kind
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: providerName
+          toFieldPath: spec.providerConfigRef.name
+      - name: copy-kubernetes-providerconfig-details
+        patches:
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: kubernetesProviderKind
+          toFieldPath: spec.providerConfigRef.kind
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: kubernetesProviderName
+          toFieldPath: spec.providerConfigRef.name
+
+      resources:
+
+      - name: azure-resource-group
+        base:
+          apiVersion: azure.m.upbound.io/v1beta1
+          kind: ResourceGroup
+          spec:
+            forProvider:
+              location: northeurope
+            providerConfigRef: {}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.location
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-vnet
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: VirtualNetwork
+          spec:
+            forProvider:
+              addressSpace:
+                - 10.0.0.0/16
+              location: northeurope
+              resourceGroupNameSelector:
+                matchControllerRef: true
+            providerConfigRef: {}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.location
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: vnetCidr
+          toFieldPath: spec.forProvider.addressSpace[0]
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-subnet
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: Subnet
+          spec:
+            forProvider:
+              addressPrefixes:
+                - 10.0.1.0/24
+              resourceGroupNameSelector:
+                matchControllerRef: true
+              virtualNetworkNameSelector:
+                matchControllerRef: true
+            providerConfigRef: {}
+        patches:
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: subnetCidr
+          toFieldPath: spec.forProvider.addressPrefixes[0]
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-security-group
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: SecurityGroup
+          spec:
+            forProvider:
+              location: northeurope
+              resourceGroupNameSelector:
+                matchControllerRef: true
+              securityRule: []
+            providerConfigRef: {}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.location
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: securityRules
+          toFieldPath: spec.forProvider.securityRule
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-subnet-security-group-association
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: SubnetNetworkSecurityGroupAssociation
+          spec:
+            forProvider:
+              networkSecurityGroupIdSelector:
+                matchControllerRef: true
+              subnetIdSelector:
+                matchControllerRef: true
+            providerConfigRef: {}
+        patches:
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-public-ip
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: PublicIP
+          spec:
+            forProvider:
+              allocationMethod: Static
+              location: northeurope
+              resourceGroupNameSelector:
+                matchControllerRef: true
+            providerConfigRef: {}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.location
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.ipAddress
+          toFieldPath: status.publicIP
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-network-interface
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: NetworkInterface
+          spec:
+            forProvider:
+              ipConfiguration:
+                - name: crossplane-test-ip-config
+                  privateIpAddressAllocation: Dynamic
+                  subnetIdSelector:
+                    matchControllerRef: true
+                  publicIpAddressIdSelector:
+                    matchControllerRef: true
+              location: northeurope
+              resourceGroupNameSelector:
+                matchControllerRef: true
+            providerConfigRef: {}
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.location
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-vm
+        base:
+          apiVersion: compute.azure.m.upbound.io/v1beta1
+          kind: LinuxVirtualMachine
+          spec:
+            forProvider:
+              location: northeurope
+              adminSshKey:
+                - publicKey: placeholder-key
+                  username: adminuser
+              adminUsername: adminuser
+              networkInterfaceIdsSelector:
+                matchControllerRef: true
+              osDisk:
+                caching: ReadWrite
+                storageAccountType: Standard_LRS
+                diskSizeGb: 20
+              resourceGroupNameSelector:
+                matchControllerRef: true
+              size: Standard_B2s
+              sourceImageReference: {}
+            providerConfigRef: {}
+        patches:
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: vmImage
+          toFieldPath: spec.forProvider.sourceImageReference
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: adminPublicKey
+          toFieldPath: spec.forProvider.adminSshKey[0].publicKey
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: username
+          toFieldPath: spec.forProvider.adminSshKey[0].username
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: adminUsername
+          toFieldPath: spec.forProvider.adminUsername
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.location
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.storageGB
+          toFieldPath: spec.forProvider.osDisk.diskSizeGb
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.vmSize
+          toFieldPath: spec.forProvider.size
+          transforms:
+          - type: map
+            map:
+              small: Standard_B2s
+              large: Standard_D2s_v3
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-azure-providerconfig-details
+
+      - name: azure-public-ip-secret
+        base:
+          apiVersion: kubernetes.m.crossplane.io/v1alpha1
+          kind: Object
+          spec:
+            forProvider:
+              manifest:
+                apiVersion: v1
+                kind: Secret
+                metadata:
+                  name: placeholder
+                  namespace: default
+                type: Opaque
+                data: {}
+            providerConfigRef: {}
+        patches:
+        # 1. Give the Secret a proper name
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-public-ip"
+
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.namespace
+          toFieldPath: metadata.namespace
+
+        # 2. Also set the name inside the manifest
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-public-ip"
+
+        # 3. Put the public IP into the Secret (base64-encoded)
+        - type: FromCompositeFieldPath
+          fromFieldPath: status.publicIP
+          toFieldPath: spec.forProvider.manifest.data.publicIP
+          transforms:
+          - type: string
+            string:
+              type: Convert
+              convert: ToBase64
+
+        # 4. Optional – copy labels/annotations
+        - type: PatchSet
+          patchSetName: copy-user-metadata-and-labels
+        - type: PatchSet
+          patchSetName: copy-kubernetes-providerconfig-details
+
+      #- name: azure-public-ip-secret
+      #  base:
+      #    apiVersion: v1
+      #    kind: Secret
+      #    type: Opaque
+      #    data: {}
+      #  patches:
+      #  - type: FromCompositeFieldPath
+      #    fromFieldPath: status.publicIP
+      #    toFieldPath: data.publicIP
+      #    transforms:
+      #    - type: string
+      #      string:
+      #        type: Convert
+      #        convert: ToBase64
+      #  - type: PatchSet
+      #    patchSetName: copy-user-metadata-and-labels
+
+  - step: automatically-detect-ready-composed-resources
+    functionRef:
+      name: upbound-function-auto-ready

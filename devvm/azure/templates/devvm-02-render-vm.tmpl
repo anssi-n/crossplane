@@ -1,0 +1,99 @@
+{{- range $vm := .observed.composite.resource.spec.vms }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: PublicIP
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "azure-public-ip-%s" $vm.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    vm-name: {{ $vm.name | quote }}
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    allocationMethod: Static
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: NetworkInterface
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "azure-network-interface-%s" $vm.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    vm-name: {{ $vm.name | quote }}
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    ipConfiguration:
+      - name: crossplane-test-ip-config
+        privateIpAddressAllocation: Dynamic
+        subnetIdSelector:
+          matchControllerRef: true
+        publicIpAddressIdSelector:
+          matchControllerRef: true
+          matchLabels:
+            vm-name: {{ $vm.name | quote }}
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+{{- $storageSize := $vm.storageGB }}
+{{- $userInput := $vm.vmSize }}
+{{- $sizeMap := dict "small" "Standard_B2s" "large" "Standard_D4s_v5" }}
+{{- $actualVMSize := index $sizeMap $userInput | default "Standard_B2s" }}
+apiVersion: compute.azure.m.upbound.io/v1beta1
+kind: LinuxVirtualMachine
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "azure-vm-%s" $vm.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    location: {{ $env.region }}
+    adminSshKey:
+      - publicKey: {{ $env.adminPublicKey }}
+        username: {{ $env.username }}
+    adminUsername: {{ $env.adminUsername }}
+    networkInterfaceIdsSelector:
+      matchControllerRef: true
+      matchLabels:
+        vm-name: {{ $vm.name | quote }}
+    osDisk:
+      caching: ReadWrite
+      storageAccountType: Standard_LRS
+      diskSizeGb: {{ $storageSize }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+    size: {{ $actualVMSize }}
+    sourceImageReference:
+      offer: {{ $env.vmImage.offer }}
+      publisher: {{ $env.vmImage.publisher }}
+      sku: {{ $env.vmImage.sku }}
+      version: {{ $env.vmImage.version }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}

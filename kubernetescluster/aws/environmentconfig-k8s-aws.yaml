@@ -1,0 +1,39 @@
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: k8s-config-aws
+data:
+  region: eu-north-1
+  vpcCidr: "10.0.0.0/16"
+  additionalAddons:
+    - name: eks-pod-identity-agent
+  subnets:
+    - name: private-1
+      type: private
+      cidrBlock: "10.0.0.0/19"
+      availabilityZone: "eu-north-1a"
+    - name: private-2
+      type: private
+      cidrBlock: "10.0.32.0/19"
+      availabilityZone: "eu-north-1b"
+    - name: public-1
+      type: public
+      cidrBlock: "10.0.64.0/19"
+      availabilityZone: "eu-north-1a"
+    - name: public-2
+      type: public
+      cidrBlock: "10.0.96.0/19"
+      availabilityZone: "eu-north-1b"
+  kubernetesVersion: "1.36"
+  nodeGroups:
+    - name: general-on-demand
+      capacityType: ON_DEMAND
+      instanceTypes: ["t3.small"]
+      scalingConfig:
+        desiredSize: 1
+        minSize: 1
+        maxSize: 3
+      labels:
+        role: general
+  providerKind: "ClusterProviderConfig"
+  providerName: "aws-provider-config"

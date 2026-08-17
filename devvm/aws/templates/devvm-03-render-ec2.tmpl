@@ -1,0 +1,89 @@
+{{- range $vm := .observed.composite.resource.spec.vms }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: EIP
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-eip-%s" $vm.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    for-instance: {{ $vm.name }}
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    domain: vpc
+    region: {{ $env.region }}
+    tags:
+      Name: DevVM-EIP-{{ $vm.name }}
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Instance
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-ec2-%s" $vm.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    instance: {{ $vm.name }}
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    ami: {{ $env.instanceAmi }}
+    instanceType: {{ dig $vm.vmSize "small" $env.instanceSizeMap }}
+    region: {{ $env.region }}
+    keyName: aws-devvm-keypair
+    rootBlockDevice:
+      volumeSize: {{ $vm.storageGB }}
+      volumeType: gp3
+      deleteOnTermination: true
+    vpcSecurityGroupIdSelector:
+      matchControllerRef: true
+    subnetIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        public-subnet-name: {{ $firstPublicSubnet | quote }}  
+    tags:
+      Name: DevVM-EC2-{{ $vm.name }}
+      ManagedBy: Crossplane
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: EIPAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-eip-association-%s" $vm.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    region: {{ $env.region }}
+    allocationIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        for-instance: {{ $vm.name }}
+    instanceIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        instance: {{ $vm.name }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}
