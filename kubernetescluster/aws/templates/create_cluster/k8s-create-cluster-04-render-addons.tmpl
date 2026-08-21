@@ -1,0 +1,119 @@
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Addon
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-addon-eks-pod-identity-agent" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addonName: eks-pod-identity-agent
+    clusterNameSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: PodIdentityAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-pod-identity-association-ebs-csi-driver" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    clusterNameSelector:
+      matchControllerRef: true
+    namespace: kube-system
+    region: {{ $env.region }}
+    roleArnSelector:
+      matchControllerRef: true
+      matchLabels:
+        role: ebs-csi-driver
+    serviceAccount: ebs-csi-controller-sa 
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Addon
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-addon-ebs-csi-driver" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addonName: aws-ebs-csi-driver
+    clusterNameSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- if eq true .observed.composite.resource.spec.ciliumCni }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Addon
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-addon-coredns" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addonName: coredns
+    clusterNameSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}
+{{- range $addon := $env.additionalAddons }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Addon
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "aws-eks-addon-%s" $addon.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addonName: {{ $addon.name }}
+    clusterNameSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}

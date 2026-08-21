@@ -1,0 +1,120 @@
+{{- $helmProviderName := dig "observed" "resources" "helm-provider-config" "resource" "metadata" "name" "" . }}
+{{- if $helmProviderName }}
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "helm-release-cluster-autoscaler" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
+  forProvider:
+    chart:
+      name: cluster-autoscaler
+      repository: https://kubernetes.github.io/autoscaler
+      version: {{ $env.clusterAutoscalerVersion | quote }}
+    namespace: kube-system
+    values:
+        autoDiscovery:
+          clusterName: {{ $clusterName }}
+        awsRegion: {{ $env.region }}
+        rbac:
+          serviceAccount:
+            create: true
+            name: cluster-autoscaler 
+        extraArgs:
+          balance-similar-node-groups: true
+          skip-nodes-with-system-pods: false
+  providerConfigRef:
+    kind: ProviderConfig
+    name: {{ $helmProviderName }}
+{{- if eq true .observed.composite.resource.spec.ciliumCni }}
+{{- $endpoint := dig "aws-eks-cluster" "resource" "status" "atProvider" "endpoint" "" .observed.resources }}
+{{- $host := trimPrefix "https://" $endpoint }}
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "helm-release-cilium" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
+  forProvider:
+    chart:
+      name: cilium
+      repository: oci://quay.io/cilium/charts
+      version: {{ $env.ciliumVersion | quote }}
+    namespace: kube-system
+    values:
+      eni:
+        enabled: true
+      ipam:
+        mode: eni
+      egressMasqueradeInterfaces: eth+
+      routingMode: native
+      kubeProxyReplacement: true
+      k8sServiceHost: {{ $endpoint }}
+      k8sServicePort: "443"
+  providerConfigRef:
+    kind: ProviderConfig
+    name: {{ $helmProviderName }}
+{{- end }}
+{{- range $helmRelease := $env.helmReleases }}
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "helm-release-%s" $helmRelease.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
+  forProvider:
+    chart:
+      name: {{ $helmRelease.name | quote }}
+      repository: {{ $helmRelease.repository | quote }}
+      version: {{ $helmRelease.version | quote }}
+    namespace: {{ $helmRelease.namespace | quote }}
+    {{- if index $helmRelease "values" }}
+    values: 
+      {{- range $k, $v := $helmRelease.values }}
+      {{ $k }}: {{ $v | quote }}
+      {{- end }}
+    {{- end }}
+  providerConfigRef:
+    kind: ProviderConfig
+    name: {{ $helmProviderName }}
+{{- end }}
+{{- end }}

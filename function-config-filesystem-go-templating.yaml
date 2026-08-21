@@ -1,13 +1,4 @@
 ---
-apiVersion: pkg.crossplane.io/v1
-kind: Function
-metadata:
-  name: upbound-function-go-templating
-spec:
-  package: xpkg.upbound.io/upbound/function-go-templating:v0.12.3
-  runtimeConfigRef:
-    name: mount-templates
----
 apiVersion: pkg.crossplane.io/v1beta1
 kind: DeploymentRuntimeConfig
 metadata:
@@ -27,8 +18,11 @@ spec:
                 - mountPath: /templates/aws/devvm
                   name: devvm-aws-templates
                   readOnly: true
-                - mountPath: /templates/aws/k8s
-                  name: k8s-aws-templates
+                - mountPath: /templates/aws/k8s/create_cluster
+                  name: k8s-aws-go-create-cluster-templates
+                  readOnly: true
+                - mountPath: /templates/aws/k8s/configure_cluster
+                  name: k8s-aws-go-configure-cluster-templates
                   readOnly: true
           volumes:
             - name: devvm-azure-templates
@@ -37,6 +31,9 @@ spec:
             - name: devvm-aws-templates
               configMap:
                 name: devvm-aws-go-templates
-            - name: k8s-aws-templates
+            - name: k8s-aws-go-create-cluster-templates
               configMap:
-                name: k8s-aws-go-templates
+                name: k8s-aws-go-create-cluster-templates
+            - name: k8s-aws-go-configure-cluster-templates
+              configMap:
+                name: k8s-aws-go-configure-cluster-templates

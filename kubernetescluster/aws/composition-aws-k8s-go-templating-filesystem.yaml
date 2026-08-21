@@ -22,16 +22,63 @@ spec:
               ref:
                 name: k8s-config-aws
 
-    - step: render
+    - step: render-create-cluster
       functionRef:
-        name: upbound-function-go-templating
+        name: crossplane-contrib-function-go-templating
       input:
         apiVersion: gotemplating.fn.crossplane.io/v1beta1
         kind: GoTemplate
         source: FileSystem
         fileSystem:
-          dirPath: /templates/aws/k8s
+          dirPath: /templates/aws/k8s/create_cluster
+
+    - step: render-configure-cluster
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: FileSystem
+        fileSystem:
+          dirPath: /templates/aws/k8s/configure_cluster
 
     - step: automatically-detect-ready-composed-resources
       functionRef:
         name: upbound-function-auto-ready
+
+    - step: sequence-cluster
+      functionRef:
+        name: crossplane-contrib-function-sequencer
+      input:
+        apiVersion: sequencer.fn.crossplane.io/v1beta1
+        kind: Input
+        enableDeletionSequencing: true
+        resetCompositeReadiness: true
+        rules:        
+
+        - sequence:
+            - aws-eks-cluster
+            - aws-eks-cluster-auth
+        - sequence:
+            - aws-eks-cluster
+            - aws-eks-nodegroup-.*
+        - sequence:
+            - aws-eks-cluster-auth
+            - helm-provider-config
+
+        - sequence:
+            - helm-provider-config
+            - helm-release-*
+          condition: "observed.composite.resource.spec.ciliumCni != true"
+
+        - sequence:
+            - helm-provider-config
+            - eks-addon-coredns
+            - helm-release-cilium
+          condition: "observed.composite.resource.spec.ciliumCni == true"
+
+        - sequence:
+            - helm-release-cilium
+            - helm-release-*
+          condition: "observed.composite.resource.spec.ciliumCni == true"
+

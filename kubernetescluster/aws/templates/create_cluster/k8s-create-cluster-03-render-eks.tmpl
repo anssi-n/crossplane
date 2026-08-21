@@ -36,59 +36,9 @@ spec:
     tags:
       Name: {{ $id }}-EKS
       ManagedBy: Crossplane
-  writeConnectionSecretToRef:
-    name: {{ $id }}-eks-cluster-connection
   providerConfigRef:
     kind: {{ $env.providerKind }}
     name: {{ $env.providerName }}
-{{- if eq true .observed.composite.resource.spec.ciliumCni }}
----
-apiVersion: eks.aws.m.upbound.io/v1beta1
-kind: Addon
-metadata:
-  annotations:
-    {{ setResourceNameAnnotation "aws-eks-addon-coredns" }}
-    {{- range $k, $v := $userAnnotations }}
-    {{ $k }}: {{ $v | quote }}
-    {{- end }}
-  labels:
-    {{- range $k, $v := $userLabels }}
-    {{ $k }}: {{ $v | quote }}
-    {{- end }}
-spec:
-  forProvider:
-    addonName: coredns
-    clusterNameSelector:
-      matchControllerRef: true
-    region: {{ $env.region }}
-  providerConfigRef:
-    kind: {{ $env.providerKind }}
-    name: {{ $env.providerName }}
-{{- end }}
-{{- range $addon := $env.additionalAddons }}
----
-apiVersion: eks.aws.m.upbound.io/v1beta1
-kind: Addon
-metadata:
-  annotations:
-    {{ setResourceNameAnnotation (printf "aws-eks-addon-%s" $addon.name) }}
-    {{- range $k, $v := $userAnnotations }}
-    {{ $k }}: {{ $v | quote }}
-    {{- end }}
-  labels:
-    {{- range $k, $v := $userLabels }}
-    {{ $k }}: {{ $v | quote }}
-    {{- end }}
-spec:
-  forProvider:
-    addonName: {{ $addon.name }}
-    clusterNameSelector:
-      matchControllerRef: true
-    region: {{ $env.region }}
-  providerConfigRef:
-    kind: {{ $env.providerKind }}
-    name: {{ $env.providerName }}
-{{- end }}
 ---
 apiVersion: eks.aws.m.upbound.io/v1beta1
 kind: AccessEntry
@@ -137,7 +87,7 @@ spec:
   providerConfigRef:
     kind: {{ $env.providerKind }}
     name: {{ $env.providerName }}
-{{ range $index, $arn := .observed.composite.resource.spec.extraAdminPrincipalArns }}
+{{- range $index, $arn := .observed.composite.resource.spec.extraAdminPrincipalArns }}
 ---
 apiVersion: eks.aws.m.upbound.io/v1beta1
 kind: AccessEntry
@@ -186,4 +136,27 @@ spec:
   providerConfigRef:
     kind: {{ $env.providerKind }}
     name: {{ $env.providerName }}
-{{ end }}
+{{- end }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: ClusterAuth
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "aws-eks-cluster-auth" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    clusterNameSelector:
+      matchControllerRef: true
+    region: {{ $env.region }}
+  writeConnectionSecretToRef:
+    name: {{ $id }}-cluster-auth
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
