@@ -24,7 +24,7 @@ spec:
 
     - step: render-create-cluster
       functionRef:
-        name: crossplane-contrib-function-go-templating
+        name: upbound-function-go-templating
       input:
         apiVersion: gotemplating.fn.crossplane.io/v1beta1
         kind: GoTemplate
@@ -34,7 +34,7 @@ spec:
 
     - step: render-configure-cluster
       functionRef:
-        name: crossplane-contrib-function-go-templating
+        name: upbound-function-go-templating
       input:
         apiVersion: gotemplating.fn.crossplane.io/v1beta1
         kind: GoTemplate
@@ -54,31 +54,24 @@ spec:
         kind: Input
         enableDeletionSequencing: true
         resetCompositeReadiness: true
-        rules:        
+        rules:
+          - sequence:
+              - aws-eks-cluster
+              - aws-eks-cluster-auth
 
-        - sequence:
-            - aws-eks-cluster
-            - aws-eks-cluster-auth
-        - sequence:
-            - aws-eks-cluster
-            - aws-eks-nodegroup-.*
-        - sequence:
-            - aws-eks-cluster-auth
-            - helm-provider-config
+          - sequence:
+              - aws-eks-cluster
+              - aws-eks-nodegroup-.*
 
-        - sequence:
-            - helm-provider-config
-            - helm-release-*
-          condition: "observed.composite.resource.spec.ciliumCni != true"
+          - sequence:
+              - aws-eks-nodegroup-.*
+              - eks-addon-ebs-csi-driver
 
-        - sequence:
-            - helm-provider-config
-            - eks-addon-coredns
-            - helm-release-cilium
-          condition: "observed.composite.resource.spec.ciliumCni == true"
+          - sequence:
+              - aws-eks-cluster-auth
+              - helm-provider-config
 
-        - sequence:
-            - helm-release-cilium
-            - helm-release-*
-          condition: "observed.composite.resource.spec.ciliumCni == true"
-
+          - sequence:
+              - helm-provider-config
+              - helm-release-cilium
+              - helm-release-*

@@ -26,6 +26,8 @@ spec:
       version: {{ $env.clusterAutoscalerVersion | quote }}
     namespace: kube-system
     values:
+        image:
+          tag: "v1.36.1"
         autoDiscovery:
           clusterName: {{ $clusterName }}
         awsRegion: {{ $env.region }}
@@ -36,12 +38,14 @@ spec:
         extraArgs:
           balance-similar-node-groups: true
           skip-nodes-with-system-pods: false
+          skip-nodes-with-local-storage: false
+          startup-taint: node.cilium.io/agent-not-ready
   providerConfigRef:
     kind: ProviderConfig
     name: {{ $helmProviderName }}
 {{- if eq true .observed.composite.resource.spec.ciliumCni }}
 {{- $endpoint := dig "aws-eks-cluster" "resource" "status" "atProvider" "endpoint" "" .observed.resources }}
-{{- $host := trimPrefix "https://" $endpoint }}
+{{- $host := $endpoint | trim | trimPrefix "https://" | trimPrefix "http://" | trim }}
 ---
 apiVersion: helm.m.crossplane.io/v1beta1
 kind: Release
@@ -68,6 +72,12 @@ spec:
       version: {{ $env.ciliumVersion | quote }}
     namespace: kube-system
     values:
+      operator:
+        replicas: 1 
+        affinity: {} 
+        tolerations:
+          - operator: Exists
+      agentNotReadyTaintKey: node.cilium.io/agent-not-ready
       eni:
         enabled: true
       ipam:
@@ -75,7 +85,7 @@ spec:
       egressMasqueradeInterfaces: eth+
       routingMode: native
       kubeProxyReplacement: true
-      k8sServiceHost: {{ $endpoint }}
+      k8sServiceHost: {{ $host | quote }}
       k8sServicePort: "443"
   providerConfigRef:
     kind: ProviderConfig

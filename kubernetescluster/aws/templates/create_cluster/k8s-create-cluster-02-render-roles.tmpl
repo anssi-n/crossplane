@@ -309,30 +309,3 @@ spec:
   providerConfigRef:
     kind: {{ $env.providerKind }}
     name: {{ $env.providerName }}
----
-apiVersion: eks.aws.m.upbound.io/v1beta1
-kind: PodIdentityAssociation
-metadata:
-  annotations:
-    {{ setResourceNameAnnotation "aws-eks-pod-identity-association-cluster-autoscaler" }}
-    {{- range $k, $v := $userAnnotations }}
-    {{ $k }}: {{ $v | quote }}
-    {{- end }}
-  labels:
-    {{- range $k, $v := $userLabels }}
-    {{ $k }}: {{ $v | quote }}
-    {{- end }}
-spec:
-  forProvider:
-    clusterNameSelector:
-      matchControllerRef: true
-    namespace: kube-system
-    region: {{ $env.region }}
-    roleArnSelector:
-      matchControllerRef: true
-      matchLabels:
-        role: aws-eks-cluster-autoscaler-role
-    serviceAccount: cluster-autoscaler 
-  providerConfigRef:
-    kind: {{ $env.providerKind }}
-    name: {{ $env.providerName }}

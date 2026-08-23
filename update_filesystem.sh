@@ -26,7 +26,7 @@ kubectl create configmap devvm-azure-go-templates -n crossplane-system \
 --from-file=devvm/azure/templates/devvm-01-render-shared.tmpl \
 --from-file=devvm/azure/templates/devvm-02-render-vm.tmpl \
 --from-file=devvm/azure/templates/devvm-03-render-output.tmpl
-TARGET_DEPLOY=$(kubectl get deploy -n crossplane-system -o name | grep crossplane-contrib-function-go-templating)
+TARGET_DEPLOY=$(kubectl get deploy -n crossplane-system -o name | grep upbound-function-go-templating)
 kubectl scale $TARGET_DEPLOY -n crossplane-system --replicas=0
 sleep 2
 kubectl scale $TARGET_DEPLOY -n crossplane-system --replicas=1

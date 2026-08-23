@@ -27,7 +27,7 @@ data:
   nodeGroups:
     - name: general-on-demand
       capacityType: ON_DEMAND
-      instanceTypes: ["t3.medium"]
+      instanceTypes: ["t3.large"]
       scalingConfig:
         desiredSize: 1
         minSize: 1
