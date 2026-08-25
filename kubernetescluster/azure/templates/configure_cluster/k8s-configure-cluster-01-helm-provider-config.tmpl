@@ -1,0 +1,23 @@
+{{- $clusterSecretNamespace := dig "observed" "resources" "azure-eks-cluster" "resource" "metadata" "namespace" "default" . }}
+
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: ProviderConfig
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "helm-provider-config" }}
+    gotemplating.fn.crossplane.io/ready: "True"
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      key: kubeconfig
+      name: {{ $id }}-aks-connection-config
+      namespace: {{ $clusterSecretNamespace }}

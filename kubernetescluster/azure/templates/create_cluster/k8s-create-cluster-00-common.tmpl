@@ -1,0 +1,4 @@
+{{- $env := index .context "apiextensions.crossplane.io/environment" -}}
+{{- $id := index .observed.composite.resource.spec "id" -}}
+{{- $userAnnotations := dig "metadata" "annotations" dict .observed.composite.resource }}
+{{- $userLabels := dig "metadata" "labels" dict .observed.composite.resource }}

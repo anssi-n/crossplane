@@ -1,0 +1,32 @@
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: k8s-config-azure
+data:
+  region: "swedencentral"
+  vnetCidr: "10.0.0.0/16"
+  cniPodCidr: "192.168.0.0/16"
+  cniServiceCidr: "192.169.0.0/16"
+  dnsServiceIp: "192.169.0.10"
+  subnets:
+    - name: system-subnet
+      subnetCidr: "10.0.1.0/24"
+    - name: user-subnet
+      subnetCidr: "10.0.2.0/24"
+  nodePools:
+    - name: userpool1
+      nodeCount: 2
+      nodeVmSize: "standard_d2s_v3"
+  kubernetesVersion: "1.36"
+  systemNodePoolvmSize: "Standard_D2s_v3"
+  systemNodePoolCount: 1
+  providerKind: "ClusterProviderConfig"
+  providerName: "azure-provider-config"
+  helmReleases:
+    - name: cert-manager
+      repository: oci://quay.io/jetstack/charts/
+      version: v1.21.1
+      namespace: cert-manager
+      values:
+        crds:
+          enabled: true

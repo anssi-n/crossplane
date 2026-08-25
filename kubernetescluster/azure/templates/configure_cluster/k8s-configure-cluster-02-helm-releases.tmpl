@@ -1,0 +1,37 @@
+{{- $helmProviderName := dig "observed" "resources" "helm-provider-config" "resource" "metadata" "name" "" . }}
+{{- if $helmProviderName }}
+{{- range $helmRelease := $env.helmReleases }}
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "helm-release-%s" $helmRelease.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
+  forProvider:
+    chart:
+      name: {{ $helmRelease.name | quote }}
+      repository: {{ $helmRelease.repository | quote }}
+      version: {{ $helmRelease.version | quote }}
+    namespace: {{ $helmRelease.namespace | quote }}
+    {{- if index $helmRelease "values" }}
+    values:
+{{ toYaml $helmRelease.values | nindent 6 }}
+    {{- end }}
+  providerConfigRef:
+    kind: ProviderConfig
+    name: {{ $helmProviderName }}
+{{- end }}
+{{- end }}

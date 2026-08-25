@@ -12,8 +12,8 @@ spec:
   crossplane:
     compositionSelector:
       matchLabels:
-        provider: aws
+        provider: azure
   id: "dev-team-a"
   adminPrincipalArn: "arn:aws:iam::730335419078:user/terraform-user"
   extraAdminPrincipalArns: ["arn:aws:iam::730335419078:user/crossplane-user"]
-  ciliumCni: true
+  ciliumCni: false

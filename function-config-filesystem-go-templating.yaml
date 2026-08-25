@@ -24,6 +24,12 @@ spec:
                 - mountPath: /templates/aws/k8s/configure_cluster
                   name: k8s-aws-go-configure-cluster-templates
                   readOnly: true
+                - mountPath: /templates/azure/k8s/create_cluster
+                  name: k8s-azure-go-create-cluster-templates
+                  readOnly: true
+                - mountPath: /templates/azure/k8s/configure_cluster
+                  name: k8s-azure-go-configure-cluster-templates
+                  readOnly: true
           volumes:
             - name: devvm-azure-templates
               configMap:
@@ -37,3 +43,9 @@ spec:
             - name: k8s-aws-go-configure-cluster-templates
               configMap:
                 name: k8s-aws-go-configure-cluster-templates
+            - name: k8s-azure-go-create-cluster-templates
+              configMap:
+                name: k8s-azure-go-create-cluster-templates
+            - name: k8s-azure-go-configure-cluster-templates
+              configMap:
+                name: k8s-azure-go-configure-cluster-templates

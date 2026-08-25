@@ -1,0 +1,68 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: azure-k8s-composition-go-templating-filesystem
+  labels:
+    provider: azure
+spec:
+  compositeTypeRef:
+    apiVersion: anyman.homelab/v1alpha1
+    kind: KubernetesCluster
+  mode: Pipeline
+  pipeline:
+    - step: environment-configs
+      functionRef:
+        name: crossplane-contrib-function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Reference
+              ref:
+                name: k8s-config-azure
+
+    - step: render-create-cluster
+      functionRef:
+        name: upbound-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: FileSystem
+        fileSystem:
+          dirPath: /templates/azure/k8s/create_cluster
+
+    - step: render-configure-cluster
+      functionRef:
+        name: upbound-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: FileSystem
+        fileSystem:
+          dirPath: /templates/azure/k8s/configure_cluster
+
+    - step: automatically-detect-ready-composed-resources
+      functionRef:
+        name: upbound-function-auto-ready
+
+    - step: sequence-cluster
+      functionRef:
+        name: crossplane-contrib-function-sequencer
+      input:
+        apiVersion: sequencer.fn.crossplane.io/v1beta1
+        kind: Input
+        enableDeletionSequencing: true
+        resetCompositeReadiness: true
+        rules:
+          - sequence:
+              - azure-eks-cluster
+              - azure-eks-cluster-user-node-pool-*
+
+          - sequence:
+              - azure-eks-cluster
+              - helm-provider-config
+
+          - sequence:
+              - helm-provider-config
+              - helm-release-*

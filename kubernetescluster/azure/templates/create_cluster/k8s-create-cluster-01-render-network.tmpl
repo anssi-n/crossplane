@@ -1,0 +1,158 @@
+---
+apiVersion: azure.m.upbound.io/v1beta1
+kind: ResourceGroup
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-aks-resource-group" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    location: {{ $env.region }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: VirtualNetwork
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-aks-vnet" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addressSpace:
+      - {{ $env.vnetCidr }}
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: NATGateway
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-aks-nat-gw" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: PublicIP
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-aks-public-ip" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    allocationMethod: Static
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: NATGatewayPublicIPAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-aks-nat-gw-public-ip-association" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    natGatewayIdSelector:
+      matchControllerRef: true
+    publicIpAddressIdSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- range $subnet := $env.subnets }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "azure-aks-subnet-%s" $subnet.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    subnet: {{ $subnet.name }}
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    addressPrefixes:
+      - {{ $subnet.subnetCidr }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+    virtualNetworkNameSelector:
+      matchControllerRef: true
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+---
+apiVersion: network.azure.m.upbound.io/v1beta1
+kind: SubnetNATGatewayAssociation
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation (printf "azure-aks-subnet-nat-gw-association-%s" $subnet.name) }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    natGatewayIdSelector:
+      matchControllerRef: true
+    subnetIdSelector:
+      matchControllerRef: true
+      matchLabels:
+        subnet: {{ $subnet.name }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}

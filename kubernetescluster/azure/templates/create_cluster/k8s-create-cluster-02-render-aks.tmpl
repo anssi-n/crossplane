@@ -1,0 +1,71 @@
+apiVersion: containerservice.azure.m.upbound.io/v1beta1
+kind: KubernetesCluster
+metadata:
+  annotations:
+    {{ setResourceNameAnnotation "azure-eks-cluster" }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    location: {{ $env.region }}
+    resourceGroupNameSelector:
+      matchControllerRef: true
+    dnsPrefix: {{ $id }}
+    kubernetesVersion: {{ $env.kubernetesVersion | quote }}
+
+    defaultNodePool:
+      name: system
+      vmSize: {{ $env.systemNodePoolvmSize }}
+      nodeCount: {{ $env.systemNodePoolCount }}
+      vnetSubnetIdSelector:
+        matchControllerRef: true
+
+    identity:
+      type: SystemAssigned
+
+    networkProfile:
+      networkPlugin: azure   
+      networkDataPlane: cilium    
+      networkPluginMode: overlay    
+      networkPolicy: cilium   
+      podCidr: {{ $env.cniPodCidr | quote }}
+      dnsServiceIp: {{ $env.dnsServiceIp | quote }}
+      serviceCidr: {{ $env.cniServiceCidr | quote }}
+  writeConnectionSecretToRef:
+    name: {{ $id }}-aks-connection-config
+
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- range $pool := $env.nodePools }}
+---
+apiVersion: containerservice.azure.m.upbound.io/v1beta1
+kind: KubernetesClusterNodePool
+metadata:
+  annotations:
+    crossplane.io/external-name: {{ $pool.name | lower | trunc 12 }}
+    {{ setResourceNameAnnotation (printf "azure-eks-cluster-user-node-pool-%s" $pool.name)  }}
+    {{- range $k, $v := $userAnnotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  labels:
+    {{- range $k, $v := $userLabels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  forProvider:
+    vnetSubnetIdSelector:
+      matchControllerRef: true
+    kubernetesClusterIdSelector:
+      matchControllerRef: true
+    nodeCount: {{ $pool.nodeCount }}
+    vmSize: {{ $pool.nodeVmSize }}
+  providerConfigRef:
+    kind: {{ $env.providerKind }}
+    name: {{ $env.providerName }}
+{{- end }}

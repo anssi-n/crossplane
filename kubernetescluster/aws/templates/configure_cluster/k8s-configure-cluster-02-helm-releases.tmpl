@@ -118,10 +118,8 @@ spec:
       version: {{ $helmRelease.version | quote }}
     namespace: {{ $helmRelease.namespace | quote }}
     {{- if index $helmRelease "values" }}
-    values: 
-      {{- range $k, $v := $helmRelease.values }}
-      {{ $k }}: {{ $v | quote }}
-      {{- end }}
+    values:
+{{ toYaml $helmRelease.values | nindent 6 }}
     {{- end }}
   providerConfigRef:
     kind: ProviderConfig
